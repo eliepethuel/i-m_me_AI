@@ -1,0 +1,59 @@
+"""Configuration : tout vient du fichier .env (jamais de secret dans le code)."""
+from __future__ import annotations
+
+import os
+from dataclasses import dataclass
+from functools import lru_cache
+from pathlib import Path
+
+from dotenv import load_dotenv
+
+ROOT = Path(__file__).resolve().parent.parent
+load_dotenv(ROOT / ".env")
+
+
+def _bool(name: str, default: bool) -> bool:
+    return os.getenv(name, str(default)).strip().lower() in ("1", "true", "yes", "on")
+
+
+@dataclass(frozen=True)
+class Settings:
+    anthropic_api_key: str
+    model: str
+    effort: str
+    enable_fallbacks: bool
+    max_tokens: int
+    max_tool_iterations: int
+    admin_username: str
+    admin_password_hash: str
+    master_key_hash: str
+    db_path: Path
+    session_ttl_hours: int
+    cookie_secure: bool
+    nvd_api_key: str
+
+    @property
+    def auth_configured(self) -> bool:
+        return bool(self.admin_password_hash and self.master_key_hash)
+
+
+@lru_cache
+def get_settings() -> Settings:
+    db_path = Path(os.getenv("IMME_DB_PATH", "data/imme.db"))
+    if not db_path.is_absolute():
+        db_path = ROOT / db_path
+    return Settings(
+        anthropic_api_key=os.getenv("ANTHROPIC_API_KEY", "").strip(),
+        model=os.getenv("IMME_MODEL", "claude-opus-5-5").strip(),
+        effort=os.getenv("IMME_EFFORT", "high").strip(),
+        enable_fallbacks=_bool("IMME_ENABLE_FALLBACKS", True),
+        max_tokens=int(os.getenv("IMME_MAX_TOKENS", "16000")),
+        max_tool_iterations=int(os.getenv("IMME_MAX_TOOL_ITERATIONS", "12")),
+        admin_username=os.getenv("IMME_ADMIN_USERNAME", "admin").strip(),
+        admin_password_hash=os.getenv("IMME_ADMIN_PASSWORD_HASH", "").strip(),
+        master_key_hash=os.getenv("IMME_MASTER_KEY_HASH", "").strip(),
+        db_path=db_path,
+        session_ttl_hours=int(os.getenv("IMME_SESSION_TTL_HOURS", "12")),
+        cookie_secure=_bool("IMME_COOKIE_SECURE", False),
+        nvd_api_key=os.getenv("NVD_API_KEY", "").strip(),
+    )
