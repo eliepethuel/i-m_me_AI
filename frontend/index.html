@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>i'm_me_AI // cyberdéfense</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <div class="scanlines" aria-hidden="true"></div>
+
+  <!-- ÉCRAN DE CONNEXION -->
+  <main id="login-view" class="login" hidden>
+    <form id="login-form" class="login-box" autocomplete="off">
+      <pre class="logo" aria-hidden="true">
+ _ _                                  _    ___
+(_| )_ __ ___    _ __ ___   ___      / \  |_ _|
+| |/| '_ ` _ \  | '_ ` _ \ / _ \    / _ \  | |
+| | | | | | | | | | | | | |  __/   / ___ \ | |
+|_| |_| |_| |_|_|_| |_| |_|\___|__/_/   \_\___|
+             |_____|          |_____|</pre>
+      <h1 class="sr-only">i'm_me_AI — connexion</h1>
+      <p class="login-sub">agent de cyberdéfense // accès restreint</p>
+      <label>identifiant<input id="login-user" name="username" required autocomplete="username"></label>
+      <label>mot de passe<input id="login-pass" type="password" required autocomplete="current-password"></label>
+      <label>clé maître<input id="login-key" type="password" required autocomplete="off"></label>
+      <button type="submit">&gt; ouvrir la session</button>
+      <p id="login-error" class="error" role="alert"></p>
+    </form>
+  </main>
+
+  <!-- APPLICATION -->
+  <div id="app-view" class="app" hidden>
+    <header class="topbar">
+      <div class="brand"><span class="dot"></span>i'm_me_AI<span class="brand-sub" id="model-label"></span></div>
+      <nav class="topbar-actions">
+        <button id="btn-new" type="button" title="Nouvelle session">+ session</button>
+        <button id="btn-panel" type="button" class="only-mobile" aria-controls="side">console</button>
+        <button id="btn-logout" type="button" class="danger">quitter</button>
+      </nav>
+    </header>
+
+    <div class="layout">
+      <section class="chat" aria-label="Conversation">
+        <div id="messages" class="messages" aria-live="polite"></div>
+        <form id="chat-form" class="composer">
+          <span class="prompt" aria-hidden="true">&gt;_</span>
+          <textarea id="chat-input" rows="1" placeholder="Colle un log, du code, une config, une CVE… (Entrée pour envoyer, Maj+Entrée = nouvelle ligne)" aria-label="Message"></textarea>
+          <button id="chat-send" type="submit">exec</button>
+        </form>
+      </section>
+
+      <aside id="side" class="side" aria-label="Panneau latéral">
+        <div class="tabs" role="tablist">
+          <button role="tab" data-tab="console" class="active">console</button>
+          <button role="tab" data-tab="skills">skills</button>
+          <button role="tab" data-tab="targets">cibles</button>
+          <button role="tab" data-tab="audit">audit</button>
+          <button role="tab" data-tab="sessions">sessions</button>
+        </div>
+
+        <div class="tab-body" data-panel="console">
+          <div id="console" class="console"><p class="dim">// en attente d'activité…</p></div>
+        </div>
+
+        <div class="tab-body" data-panel="skills" hidden><div id="skills-list"></div></div>
+
+        <div class="tab-body" data-panel="targets" hidden>
+          <p class="dim">Un tool actif (qui se connecte à une cible) est refusé tant que la cible n'est pas déclarée ici. Chaque déclaration est inscrite au journal d'audit.</p>
+          <form id="target-form" class="target-form">
+            <input id="target-input" placeholder="exemple.com ou 192.168.1.10" required aria-label="Cible">
+            <label class="check"><input id="target-check" type="checkbox" required><span id="target-statement"></span></label>
+            <button type="submit">déclarer la cible</button>
+            <p id="target-error" class="error" role="alert"></p>
+          </form>
+          <div id="targets-list"></div>
+        </div>
+
+        <div class="tab-body" data-panel="audit" hidden>
+          <button id="audit-refresh" type="button" class="small">rafraîchir</button>
+          <div id="audit-list" class="audit"></div>
+        </div>
+
+        <div class="tab-body" data-panel="sessions" hidden><div id="sessions-list"></div></div>
+      </aside>
+    </div>
+  </div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
