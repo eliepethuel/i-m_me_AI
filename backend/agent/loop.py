@@ -177,7 +177,12 @@ async def run_turn(conversation_id: str, user_text: str, actor: str,
             yield {"type": "error", "message": "Limite de débit de l'API atteinte. Réessaie dans un instant."}
             break
         except anthropic.APIStatusError as exc:
-            yield {"type": "error", "message": f"Erreur de l'API Anthropic ({exc.status_code}) : {exc.message}"}
+            body = exc.body if isinstance(exc.body, dict) else {}
+            detail = (body.get("error") or {}).get("message") or exc.message
+            if "credit balance" in detail.lower():
+                detail = ("le compte Anthropic n'a pas de crédit API. Ajoute du crédit sur "
+                          "https://platform.claude.com/settings/billing puis renvoie ton message.")
+            yield {"type": "error", "message": f"Erreur de l'API Anthropic ({exc.status_code}) : {detail}"}
             break
         except anthropic.APIConnectionError:
             yield {"type": "error", "message": "Impossible de joindre l'API Anthropic (réseau)."}
