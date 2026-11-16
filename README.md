@@ -39,7 +39,7 @@ python -m backend.setup
 ```
 
 L'assistant crée `.env` à partir de `.env.example`, demande l'identifiant, le mot de passe et la
-clé maître (saisie masquée) et n'écrit que leurs **hachages scrypt**. Ouvre ensuite `.env` et
+clé maître (saisie masquée ; une valeur courte est acceptée après avertissement) et n'écrit que leurs **hachages scrypt**. Ouvre ensuite `.env` et
 renseigne ta clé API :
 
 ```

@@ -15,12 +15,17 @@ from .config import ROOT
 ENV, EXAMPLE = ROOT / ".env", ROOT / ".env.example"
 
 
-def _ask(label: str, min_len: int) -> str:
+def _ask(label: str, recommended: int) -> str:
+    """Longueur recommandée, non imposée : en dessous, on avertit et on demande confirmation."""
     while True:
-        first = getpass.getpass(f"{label} (min. {min_len} caractères) : ")
-        if len(first) < min_len:
-            print("  Trop court.")
+        first = getpass.getpass(f"{label} ({recommended} caractères ou plus recommandés) : ")
+        if not first:
+            print("  Vide : saisis une valeur.")
             continue
+        if len(first) < recommended:
+            answer = input(f"  ⚠ Seulement {len(first)} caractères : facile à deviner. Garder quand même ? [o/N] ")
+            if answer.strip().lower() not in ("o", "oui", "y", "yes"):
+                continue
         if first != getpass.getpass("  Confirmer : "):
             print("  Les deux saisies diffèrent.")
             continue
