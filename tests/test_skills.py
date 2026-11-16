@@ -122,3 +122,103 @@ def test_parse_manifest():
     assert pinned == [("django", "3.2.0"), ("flask", "2.0.1")] and skipped == ["requests>=2.0"]
     pinned, skipped = parse_manifest('{"dependencies": {"lodash": "^4.17.20", "x": "latest"}}', "npm")
     assert pinned == [("lodash", "4.17.20")] and skipped == ["x@latest"]
+
+
+# --- HARDENING ---------------------------------------------------------------
+from backend.skills.hardening.skill import audit  # noqa: E402
+
+WEAK_SSH = """
+# sshd_config
+Port 22
+PermitRootLogin yes
+PasswordAuthentication yes
+PermitEmptyPasswords yes
+X11Forwarding yes
+Ciphers aes128-cbc,aes256-ctr
+"""
+HARD_SSH = """
+Protocol 2
+PermitRootLogin no
+PasswordAuthentication no
+PermitEmptyPasswords no
+MaxAuthTries 3
+LoginGraceTime 30
+ClientAliveInterval 300
+X11Forwarding no
+AllowTcpForwarding no
+AllowGroups ssh-users
+LogLevel VERBOSE
+Ciphers chacha20-poly1305@openssh.com,aes256-gcm@openssh.com
+"""
+WEAK_NGINX = """
+server {
+    listen 80;
+    listen 443 ssl;
+    server_name exemple.test;
+    ssl_protocols TLSv1 TLSv1.1 TLSv1.2;
+    ssl_ciphers HIGH:RC4:!aNULL;
+    autoindex on;
+    location /static { alias /var/www/static/; }
+}
+"""
+IPTABLES = """
+*filter
+:INPUT ACCEPT [0:0]
+:FORWARD ACCEPT [0:0]
+:OUTPUT ACCEPT [0:0]
+-A INPUT -p tcp -m tcp --dport 22 -j ACCEPT
+-A INPUT -p tcp -m tcp --dport 3306 -j ACCEPT
+-A INPUT -s 10.0.0.0/8 -p tcp -m tcp --dport 6379 -j ACCEPT
+COMMIT
+"""
+UFW = """Status: active
+Default: allow (incoming), allow (outgoing), disabled (routed)
+To                         Action      From
+22/tcp                     ALLOW IN    Anywhere
+27017                      ALLOW IN    Anywhere
+443/tcp                    ALLOW IN    Anywhere
+"""
+
+
+def htitles(text, kind="auto"):
+    out = audit(text, kind)
+    return out, [f["title"] for f in out["findings"]]
+
+
+def test_weak_ssh():
+    out, t = htitles(WEAK_SSH)
+    assert out["kind"] == "ssh" and out["findings"][0]["severity"] == "critical"
+    assert "Mots de passe vides acceptés" in t and "Connexion root directe autorisée" in t
+    assert "Authentification par mot de passe active" in t and "Algorithmes faibles dans Ciphers" in t
+    cipher = next(f for f in out["findings"] if "Ciphers" in f["title"])
+    assert cipher["current"] == "aes128-cbc"          # aes256-ctr n'est pas signalé
+
+
+def test_hardened_ssh_is_clean():
+    out, t = htitles(HARD_SSH, "ssh")
+    assert t == []
+
+
+def test_weak_nginx():
+    out, t = htitles(WEAK_NGINX)
+    assert out["kind"] == "nginx"
+    for expected in ("Protocoles TLS obsolètes activés", "Suites de chiffrement faibles",
+                     "Listing de répertoires activé", "HTTP servi sans redirection vers HTTPS",
+                     "En-tête Strict-Transport-Security absent", "Traversée de chemin via alias (off-by-slash)"):
+        assert expected in t
+    assert next(f for f in out["findings"] if "Suites" in f["title"])["current"] == "RC4"   # !aNULL ignoré
+
+
+def test_iptables():
+    out, t = htitles(IPTABLES)
+    assert out["kind"] == "firewall"
+    assert "iptables : politique INPUT à ACCEPT" in t
+    assert "MySQL (port 3306) ouvert à tout Internet" in t and "SSH (port 22) ouvert à tout Internet" in t
+    assert not any("Redis" in x for x in t)          # restreint à 10.0.0.0/8
+
+
+def test_ufw():
+    out, t = htitles(UFW)
+    assert "UFW : politique entrante permissive" in t
+    assert "MongoDB (port 27017) ouvert à tout Internet" in t
+    assert not any("443" in x for x in t)
