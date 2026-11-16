@@ -91,6 +91,10 @@ tes conversations peuvent servir à l'entraînement du fournisseur : n'y colle p
 | `IMME_MEMORY_CONTEXT` | Souvenirs récents réinjectés dans le prompt à chaque session | `24` |
 | `IMME_WEB_TIMEOUT` | Délai (s) d'une lecture `web_fetch` | `15` |
 | `IMME_WEB_MAX_BYTES` | Taille max (octets) d'une page lue | `2000000` |
+| `IMME_SEARCH_PROVIDER` | Moteur de recherche web : `duckduckgo` (sans clé) ou `searxng` | `duckduckgo` |
+| `IMME_SEARCH_URL` | URL d'instance SearXNG (ou moteur HTML alternatif) | — |
+| `IMME_SEARCH_MAX_RESULTS` | Nombre de résultats renvoyés par recherche | `8` |
+| `IMME_TOR_PROXY` | Proxy SOCKS d'un démon Tor pour l'accès `.onion` (ex. `socks5h://127.0.0.1:9050`) | — |
 | `IMME_COOKIE_SECURE` | Cookie réservé à HTTPS — mettre `true` derrière un reverse proxy TLS | `false` |
 | `IMME_DB_PATH` | Fichier SQLite | `data/imme.db` |
 | `NVD_API_KEY` | Clé NVD optionnelle (quota plus élevé) | — |
@@ -128,7 +132,7 @@ La suite n'appelle ni l'API Anthropic ni le réseau : la boucle d'agent est test
 | 8 | CRYPTO-HYGIENE | fonctionnel | `crypto_recommendation` |
 | 9 | REPORT | fonctionnel | `export_report` (Markdown téléchargeable) |
 | 10 | MEMORY | fonctionnel | `memory_save`, `memory_recall`, `memory_forget` (mémoire persistante entre sessions) |
-| 11 | WEB | fonctionnel | `web_fetch` (lecture publique, anti-SSRF), `web_submit` (formulaire / inscription, **à valider**) |
+| 11 | WEB | fonctionnel | `web_search` (web public + dark web via Ahmia), `web_fetch` (lecture publique, anti-SSRF, `.onion` via Tor), `web_submit` (formulaire / inscription, **à valider**) |
 
 Les tools font l'analyse déterministe (règles, regex, bases publiques) ; le modèle interprète,
 priorise et rédige. Les analyseurs fonctionnent par motifs : ils produisent des faux positifs et
@@ -175,11 +179,21 @@ validation/refus des actions sortantes, suppressions de souvenirs.
   (tes actifs, ta pile technique, tes préférences, les conclusions d'un audit, les points à suivre)
   et les retrouve d'une session à l'autre. Les souvenirs récents lui sont rappelés automatiquement.
   Aucun secret n'y est écrit en clair ; tu peux relire et supprimer chaque souvenir.
-- **Web** : `web_fetch` lit une page publique (titre, texte, formulaires, liens) — utile pour se
-  documenter ou repérer le formulaire d'une page d'inscription. `web_submit` remplit et envoie un
-  formulaire (créer un compte, s'inscrire), mais c'est une **action sortante** : elle est mise en
-  file et n'est exécutée qu'après ta validation dans l'onglet **actions**. L'agent ne pré-remplit
-  jamais un mot de passe, un code reçu ou un numéro de carte, et ne contourne pas les CAPTCHA.
+- **Web** : `web_search` cherche sur tout le web public (DuckDuckGo sans clé par défaut, ou SearXNG
+  via `IMME_SEARCH_URL`) et renvoie titre, url et extrait par résultat ; l'agent enchaîne ensuite
+  `web_fetch` sur les url pertinentes. `web_fetch` lit une page publique (titre, texte, formulaires,
+  liens) — utile pour se documenter ou repérer le formulaire d'une page d'inscription. `web_submit`
+  remplit et envoie un formulaire (créer un compte, s'inscrire), mais c'est une **action sortante** :
+  elle est mise en file et n'est exécutée qu'après ta validation dans l'onglet **actions**. L'agent
+  ne pré-remplit jamais un mot de passe, un code reçu ou un numéro de carte, et ne contourne pas les
+  CAPTCHA.
+- **Dark web (optionnel)** : `web_search` avec `onion=true` interroge les services `.onion` via
+  **Ahmia** (moteur clearnet qui exclut les contenus abusifs) — pour la threat intel défensive
+  (fuite de tes données/identifiants, chatter d'attaquants). Pour *ouvrir* une url `.onion` avec
+  `web_fetch`, tu dois faire tourner **ton propre démon Tor** et renseigner `IMME_TOR_PROXY`
+  (ex. `socks5h://127.0.0.1:9050`) ; sans ça, l'accès `.onion` est désactivé. Le cadre défensif
+  reste le même : aucune aide à un achat illégal ou à une intrusion, et toute action sortante passe
+  par ta validation.
 
 ## Ajouter un skill
 

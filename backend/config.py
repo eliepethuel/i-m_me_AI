@@ -44,6 +44,10 @@ class Settings:
     memory_context_limit: int
     web_timeout: int
     web_max_bytes: int
+    search_provider: str
+    search_url: str
+    search_max_results: int
+    tor_proxy: str
 
     @property
     def auth_configured(self) -> bool:
@@ -80,4 +84,11 @@ def get_settings() -> Settings:
         # Accès web : délai et taille max d'une page lue (anti-DoS sur l'agent lui-même).
         web_timeout=int(os.getenv("IMME_WEB_TIMEOUT", "15")),
         web_max_bytes=int(os.getenv("IMME_WEB_MAX_BYTES", "2000000")),
+        # Recherche web : "duckduckgo" (sans clé, par défaut) ou "searxng" (+ IMME_SEARCH_URL).
+        search_provider=os.getenv("IMME_SEARCH_PROVIDER", "duckduckgo").strip().lower(),
+        search_url=os.getenv("IMME_SEARCH_URL", "").strip(),
+        search_max_results=int(os.getenv("IMME_SEARCH_MAX_RESULTS", "8")),
+        # Dark web : proxy SOCKS d'un démon Tor que l'utilisateur fait tourner lui-même
+        # (ex. socks5h://127.0.0.1:9050). Vide = accès .onion désactivé.
+        tor_proxy=os.getenv("IMME_TOR_PROXY", "").strip(),
     )

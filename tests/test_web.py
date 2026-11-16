@@ -68,6 +68,66 @@ def test_web_fetch_reports_redirect_without_following(monkeypatch):
     assert out["status"] == 301 and out["redirect_to"] == "https://demo.example/x"
 
 
+DDG = """<div class="result results_links">
+ <a rel="nofollow" class="result__a" href="//duckduckgo.com/l/?uddg=https%3A%2F%2Fexample.com%2Fdoc&rut=z">Exemple <b>Doc</b></a>
+ <a class="result__snippet" href="x">Un <b>extrait</b> utile.</a>
+</div>
+<div class="result results_links">
+ <a rel="nofollow" class="result__a" href="//duckduckgo.com/l/?uddg=https%3A%2F%2Fautre.example%2Fp">Autre</a>
+ <a class="result__snippet" href="y">Second extrait.</a>
+</div>"""
+
+AHMIA = """<ol class="searchResults"><li class="result">
+  <h4><a href="/search/redirect?redirect_url=http%3A%2F%2Fabcd1234.onion%2Fleak">Fuite <b>data</b></a></h4>
+  <cite>http://abcd1234.onion/leak</cite>
+  <p>Un extrait onion.</p>
+</li></ol>"""
+
+
+def test_parse_ddg_decodes_redirect_links():
+    out = web.parse_ddg(DDG)
+    assert out[0]["url"] == "https://example.com/doc" and out[0]["title"] == "Exemple Doc"
+    assert out[0]["snippet"] == "Un extrait utile."
+    assert out[1]["url"] == "https://autre.example/p"
+
+
+def test_parse_ahmia_extracts_onion_results():
+    out = web.parse_ahmia(AHMIA)
+    assert out == [{"title": "Fuite data", "url": "http://abcd1234.onion/leak", "snippet": "Un extrait onion."}]
+
+
+def test_web_search_duckduckgo(monkeypatch):
+    monkeypatch.setattr(web, "TEST_TRANSPORT",
+                        httpx.MockTransport(lambda req: httpx.Response(200, text=DDG)))
+    out = asyncio.run(web.web_search({"query": "log4shell"}, CTX))
+    assert out["provider"] == "duckduckgo" and out["count"] == 2
+    assert out["results"][0]["url"] == "https://example.com/doc"
+
+
+def test_web_search_onion_uses_ahmia(monkeypatch):
+    seen = {}
+
+    def handler(req):
+        seen["url"] = str(req.url)
+        return httpx.Response(200, text=AHMIA)
+
+    monkeypatch.setattr(web, "TEST_TRANSPORT", httpx.MockTransport(handler))
+    out = asyncio.run(web.web_search({"query": "ma fuite", "onion": True}, CTX))
+    assert out["provider"] == "ahmia" and "ahmia.fi" in seen["url"]
+    assert out["results"][0]["url"].endswith(".onion/leak")
+    assert "onion_note" in out
+
+
+def test_onion_fetch_requires_tor(monkeypatch):
+    from backend import config
+    # sans proxy Tor configuré : refus explicite
+    assert "IMME_TOR_PROXY" in web._check_public_host("http://abcd1234.onion/")[1]
+    # avec un proxy Tor configuré : autorisé (routage par Tor, pas de DNS)
+    monkeypatch.setenv("IMME_TOR_PROXY", "socks5h://127.0.0.1:9050")
+    config.get_settings.cache_clear()
+    assert web._check_public_host("http://abcd1234.onion/")[1] is None
+
+
 def test_web_submit_posts_fields(monkeypatch):
     seen = {}
 
