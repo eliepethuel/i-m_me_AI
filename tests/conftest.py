@@ -19,6 +19,12 @@ def temp_env(tmp_path, monkeypatch):
     monkeypatch.setenv("IMME_ADMIN_PASSWORD_HASH", auth.hash_secret("correct-password"))
     monkeypatch.setenv("IMME_MASTER_KEY_HASH", auth.hash_secret("correct-master-key"))
     monkeypatch.setenv("IMME_ENABLE_FALLBACKS", "false")
+    # Les tests ne doivent jamais dépendre du .env réel du développeur.
+    monkeypatch.setenv("IMME_PROVIDER", "anthropic")
+    monkeypatch.setenv("IMME_MODEL", "claude-opus-5-5")
+    monkeypatch.setenv("IMME_OPENAI_BASE_URL", "")
+    monkeypatch.setenv("IMME_OPENAI_API_KEY", "")
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
     config.get_settings.cache_clear()
     db.init_db()
     auth.throttle._failures.clear()
