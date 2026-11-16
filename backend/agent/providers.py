@@ -183,7 +183,10 @@ class OpenAICompatProvider:
         except (ValueError, AttributeError):
             detail = body
         detail = str(detail).strip()[:400]
-        if status in (401, 403):
+        if not self.settings.openai_api_key and (status in (400, 401, 403)) and "localhost" not in self.settings.openai_base_url:
+            return ProviderError("Aucune clé pour ce fournisseur : colle-la sur la ligne IMME_OPENAI_API_KEY de .env "
+                                 "(sans guillemets), puis relance le serveur.")
+        if status in (401, 403) or (status == 400 and "authorization" in detail.lower()):
             return ProviderError(f"Clé refusée par le fournisseur ({status}) : vérifie IMME_OPENAI_API_KEY. {detail}")
         if status == 429:
             return ProviderError(f"Quota du fournisseur atteint (429) : attends un peu avant de réessayer. {detail}")
