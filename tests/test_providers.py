@@ -104,11 +104,24 @@ def test_http_errors_are_readable(settings, status, needle):
     assert types(events) == ["error", "done"] and needle in events[0]["message"]
 
 
-def test_unreachable_server_is_readable(settings):
-    def boom(request):
-        raise httpx.ConnectError("refus")
-    _, events = run(OpenAICompatProvider(settings, httpx.MockTransport(boom)), [])
-    assert "Impossible de joindre" in events[0]["message"]
+class _AsyncStream(httpx.AsyncByteStream):
+    """Flux de réponse asynchrone qui peut envoyer un préfixe puis lever une erreur réseau."""
+
+    def __init__(self, prefix: bytes = b"", exc: Exception | None = None) -> None:
+        self._prefix, self._exc = prefix, exc
+
+    async def __aiter__(self):
+        if self._prefix:
+            yield self._prefix
+        if self._exc:
+            raise self._exc
+
+    async def aclose(self) -> None:
+        pass
+
+
+def _sse_bytes(*chunks) -> bytes:
+    return "".join(f"data: {json.dumps(c)}\n\n" for c in chunks).encode()
 
 
 def test_missing_base_url(monkeypatch):
@@ -130,3 +143,44 @@ def test_history_conversion_drops_thinking_and_keeps_order():
     out = to_openai_messages(history, "SYS")
     assert [m["role"] for m in out] == ["system", "user", "assistant", "tool", "assistant"]
     assert "thinking" not in json.dumps(out)
+
+
+def _dropping(headers={"content-type": "text/event-stream"}, prefix=b"", exc=None):
+    return httpx.Response(200, stream=_AsyncStream(prefix, exc), headers=headers)
+
+
+def test_retry_when_stream_drops_before_any_token(settings):
+    """Coupure avant le 1er token : on relance, et la 2e tentative réussit."""
+    attempts = {"n": 0}
+
+    def handler(request):
+        attempts["n"] += 1
+        if attempts["n"] == 1:
+            return _dropping(exc=httpx.ReadError("coupé avant le 1er octet"))
+        return sse(delta(content="ok"), delta(finish="stop"))
+
+    _, events = run(OpenAICompatProvider(settings, httpx.MockTransport(handler)), [])
+    assert attempts["n"] == 2
+    assert types(events) == ["text", "done"]
+
+
+def test_no_retry_once_text_emitted(settings):
+    """Coupure APRÈS avoir affiché du texte : message clair, pas de rejeu silencieux."""
+    transport = httpx.MockTransport(
+        lambda r: _dropping(prefix=_sse_bytes(delta(content="x"), delta(content="x")),
+                            exc=httpx.ReadError("flux coupé")))
+    _, events = run(OpenAICompatProvider(settings, transport), [])
+    assert [e["type"] for e in events] == ["text", "text", "error", "done"]
+    assert "interrompue en cours" in events[-2]["message"]
+
+
+def test_gives_up_after_three_failed_connects(settings):
+    attempts = {"n": 0}
+
+    def always_boom(request):
+        attempts["n"] += 1
+        return _dropping(exc=httpx.ConnectError("injoignable"))
+
+    _, events = run(OpenAICompatProvider(settings, httpx.MockTransport(always_boom)), [])
+    assert attempts["n"] == 3
+    assert types(events) == ["error", "done"] and "3 tentatives" in events[0]["message"]

@@ -206,45 +206,70 @@ class OpenAICompatProvider:
         if tools:
             payload["tools"] = to_openai_tools(tools)
         headers = {"Authorization": f"Bearer {s.openai_api_key}"} if s.openai_api_key else {}
+        # En-têtes conseillés par OpenRouter (génériques, aucune donnée personnelle).
+        headers |= {"HTTP-Referer": "http://localhost", "X-Title": "imme-AI"}
         url = s.openai_base_url.rstrip("/") + "/chat/completions"
 
         text_parts: list[str] = []
         calls: dict[int, dict[str, Any]] = {}
         finish = None
-        try:
-            async with httpx.AsyncClient(timeout=httpx.Timeout(300, connect=15), transport=self.transport) as http:
-                async with http.stream("POST", url, json=payload, headers=headers) as resp:
-                    if resp.status_code != 200:
-                        raise self._error(resp.status_code, (await resp.aread()).decode("utf-8", "replace"))
-                    async for line in resp.aiter_lines():
-                        if not line.startswith("data:"):
-                            continue
-                        data = line[5:].strip()
-                        if not data or data == "[DONE]":
-                            continue
-                        try:
-                            chunk = json.loads(data)
-                        except ValueError:
-                            continue
-                        if chunk.get("error"):
-                            raise self._error(200, json.dumps(chunk))
-                        for choice in chunk.get("choices") or []:
-                            delta = choice.get("delta") or {}
-                            if delta.get("content"):
-                                text_parts.append(delta["content"])
-                                yield "text", delta["content"]
-                            for i, tc in enumerate(delta.get("tool_calls") or []):
-                                slot = calls.setdefault(tc.get("index", i), {"id": "", "name": "", "arguments": ""})
-                                fn = tc.get("function") or {}
-                                slot["id"] = tc.get("id") or slot["id"]
-                                slot["name"] = fn.get("name") or slot["name"]
-                                slot["arguments"] += fn.get("arguments") or ""
-                                if tc.get("extra_content"):
-                                    slot["extra_content"] = tc["extra_content"]
-                            finish = choice.get("finish_reason") or finish
-        except httpx.HTTPError as exc:
-            raise ProviderError(f"Impossible de joindre {s.openai_base_url} ({type(exc).__name__}). "
-                                "Le service est-il démarré et l'adresse correcte ?") from exc
+        emitted = False   # a-t-on déjà envoyé du texte au navigateur pour ce tour ?
+
+        # Les modèles gratuits laissent parfois tomber le flux AVANT le premier octet (file
+        # d'attente). Tant que rien n'a été affiché, on peut relancer proprement.
+        for attempt in range(3):
+            text_parts.clear(); calls.clear(); finish = None
+            try:
+                async with httpx.AsyncClient(timeout=httpx.Timeout(300, connect=15),
+                                             transport=self.transport) as http:
+                    async with http.stream("POST", url, json=payload, headers=headers) as resp:
+                        if resp.status_code != 200:
+                            raise self._error(resp.status_code, (await resp.aread()).decode("utf-8", "replace"))
+                        async for line in resp.aiter_lines():
+                            if not line.startswith("data:"):
+                                continue
+                            data = line[5:].strip()
+                            if not data or data == "[DONE]":
+                                continue
+                            try:
+                                chunk = json.loads(data)
+                            except ValueError:
+                                continue
+                            if chunk.get("error"):
+                                raise self._error(200, json.dumps(chunk))
+                            for choice in chunk.get("choices") or []:
+                                delta = choice.get("delta") or {}
+                                if delta.get("content"):
+                                    text_parts.append(delta["content"])
+                                    emitted = True
+                                    yield "text", delta["content"]
+                                for i, tc in enumerate(delta.get("tool_calls") or []):
+                                    slot = calls.setdefault(tc.get("index", i), {"id": "", "name": "", "arguments": ""})
+                                    fn = tc.get("function") or {}
+                                    slot["id"] = tc.get("id") or slot["id"]
+                                    slot["name"] = fn.get("name") or slot["name"]
+                                    slot["arguments"] += fn.get("arguments") or ""
+                                    if tc.get("extra_content"):
+                                        slot["extra_content"] = tc["extra_content"]
+                                finish = choice.get("finish_reason") or finish
+                break   # flux terminé proprement
+            except ProviderError:
+                raise   # erreur HTTP applicative (401/404/429…) : pas un simple incident réseau
+            except (httpx.ReadError, httpx.ReadTimeout, httpx.RemoteProtocolError,
+                    httpx.ConnectError, httpx.ConnectTimeout) as exc:
+                if emitted:
+                    # Réponse déjà commencée : on ne peut pas la rejouer sans doublon.
+                    raise ProviderError("Connexion au fournisseur interrompue en cours de réponse "
+                                        "(modèle gratuit surchargé). Renvoie ton message.") from exc
+                if attempt == 2:
+                    raise ProviderError(
+                        f"Le fournisseur n'a pas répondu après 3 tentatives ({type(exc).__name__}). "
+                        "Le modèle gratuit est sans doute saturé : réessaie, ou choisis un autre "
+                        "modèle dans IMME_MODEL.") from exc
+                continue   # rien n'a été affiché : on relance
+            except httpx.HTTPError as exc:
+                raise ProviderError(f"Impossible de joindre {s.openai_base_url} ({type(exc).__name__}). "
+                                    "Le service est-il démarré et l'adresse correcte ?") from exc
 
         content: list[dict[str, Any]] = []
         text = "".join(text_parts)
