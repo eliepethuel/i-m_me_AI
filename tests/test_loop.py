@@ -127,3 +127,23 @@ def test_iteration_cap():
     _, events = run(client, make_registry([]), "boucle")
     assert len(client.requests) == 12
     assert events[-2]["type"] == "notice"
+
+
+def test_missing_api_key_gives_clear_error(monkeypatch):
+    """Client réel du SDK, sans aucune source d'identifiants : message clair, pas de crash."""
+    import anthropic
+    for var in ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_PROFILE"):
+        monkeypatch.delenv(var, raising=False)
+    monkeypatch.setenv("ANTHROPIC_CONFIG_DIR", "Z:/inexistant")
+    _, events = run(None, make_registry([]), "bonjour")      # client construit par make_client()
+    assert types(events) == ["error", "done"]
+    assert "ANTHROPIC_API_KEY" in events[0]["message"]
+
+    class NoAuth(FakeClient):                                # erreur levée à l'envoi de la requête
+        def stream(self, **kwargs):
+            raise TypeError('"Could not resolve authentication method."')
+
+    _, events = run(NoAuth([]), make_registry([]), "bonjour")
+    assert types(events) == ["error", "done"]
+    assert "ANTHROPIC_API_KEY" in events[0]["message"]
+    assert anthropic.CredentialsError is not None

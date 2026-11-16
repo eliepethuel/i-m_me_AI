@@ -56,7 +56,7 @@ input[type="checkbox"] { width: auto; accent-color: var(--green); }
   padding: 24px; box-shadow: 0 0 40px rgba(57, 255, 20, .08);
 }
 .logo {
-  color: var(--green); font-size: clamp(6px, 1.9vw, 10px); line-height: 1.15; margin: 0 0 8px;
+  color: var(--green); font-size: clamp(6px, 2.3vw, 12px); line-height: 1.2; margin: 0 0 8px;
   text-shadow: 0 0 8px rgba(57, 255, 20, .6); overflow: hidden;
 }
 .login-sub { color: var(--muted); margin: 0 0 18px; }

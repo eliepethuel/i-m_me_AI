@@ -22,6 +22,8 @@ from .prompts import build_system_prompt
 
 MAX_RESULT_CHARS = 60_000
 FALLBACK_BETA = "server-side-fallback-2026-07-01"
+NO_KEY_MESSAGE = ("Aucune clé API Anthropic configurée : renseigne ANTHROPIC_API_KEY dans .env "
+                  "puis relance le serveur.")
 
 
 def _serialize_block(block: Any) -> dict[str, Any]:
@@ -124,7 +126,12 @@ async def run_turn(conversation_id: str, user_text: str, actor: str,
     db.add_message(conversation_id, "user", [{"type": "text", "text": user_text}])
     messages = db.load_messages(conversation_id)
 
-    client = client or make_client()
+    try:
+        client = client or make_client()
+    except (TypeError, anthropic.CredentialsError, anthropic.AnthropicError):
+        yield {"type": "error", "message": NO_KEY_MESSAGE}
+        yield {"type": "done"}
+        return
     params: dict[str, Any] = {
         "model": settings.model,
         "max_tokens": settings.max_tokens,
@@ -157,6 +164,12 @@ async def run_turn(conversation_id: str, user_text: str, actor: str,
                 yield {"type": "error", "message": "Entrée de tool illisible à plusieurs reprises."}
                 break
             continue
+        except (TypeError, anthropic.CredentialsError) as exc:
+            # Le SDK lève l'une ou l'autre quand il ne trouve aucune source d'identifiants.
+            if isinstance(exc, TypeError) and "authentication" not in str(exc).lower():
+                raise
+            yield {"type": "error", "message": NO_KEY_MESSAGE}
+            break
         except anthropic.AuthenticationError:
             yield {"type": "error", "message": "Clé API Anthropic absente ou invalide (ANTHROPIC_API_KEY dans .env)."}
             break
