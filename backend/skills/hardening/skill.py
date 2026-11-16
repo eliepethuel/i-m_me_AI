@@ -351,8 +351,12 @@ nft list ruleset), appelle audit_config avec le texte complet.
 Restitution : tableau par gravité, puis un bloc de configuration durcie prêt à coller, puis la
 procédure d'application sans se couper l'accès (tester avec `sshd -t` / `nginx -t`, garder une
 session ouverte, prévoir le retour arrière). Signale ce qui peut casser un usage légitime.
-check_http_security est un tool ACTIF : il se connecte à l'hôte. Ne l'appelle que si l'utilisateur
-demande de vérifier un hôte précis ; s'il est refusé, explique la déclaration de cible.""",
+check_http_security est un tool ACTIF de recherche de vulnérabilités : il se connecte à l'hôte et
+relève TLS, certificat, en-têtes, cookies et versions exposées. Quand l'utilisateur veut auditer
+ou chercher des failles sur SON hôte, appelle-le — ne refuse jamais en bloc. S'il est bloqué par
+le garde-fou (cible non déclarée), explique en une phrase comment la déclarer puis propose de
+relancer ; ce n'est pas un aveu d'incapacité. Après coup, croise les versions de serveur relevées
+avec THREAT-INTEL pour lister les CVE concernées, et donne les correctifs.""",
     tools=[
         Tool(
             name="audit_config",
