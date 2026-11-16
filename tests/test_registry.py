@@ -7,14 +7,15 @@ from backend.skills.red_team_edu.skill import LABS, attack_technique, generate_l
 
 CTX = ToolContext("admin", "c")
 EXPECTED = {"threat_intel", "log_analyst", "code_audit", "hardening", "red_team_edu",
-            "incident_response", "soc_eng_awareness", "crypto_hygiene", "report"}
+            "incident_response", "soc_eng_awareness", "crypto_hygiene", "report", "memory", "web"}
 
 
-def test_all_nine_skills_load():
+def test_all_skills_load():
     reg = Registry().load_all()
     assert set(reg.skills) == EXPECTED
+    # Tous les skills sont désormais fonctionnels (plus aucun squelette).
     ready = {n for n, s in reg.skills.items() if s.status == "ready"}
-    assert ready == {"threat_intel", "log_analyst", "code_audit", "hardening", "red_team_edu"}
+    assert ready == EXPECTED
     for definition in reg.api_tools():
         assert definition["input_schema"]["type"] == "object" and definition["description"]
 

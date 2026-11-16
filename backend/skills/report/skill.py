@@ -36,7 +36,6 @@ SKILL = Skill(
     name="report",
     title="REPORT",
     description="Rapport de sécurité en Markdown, exportable en fichier.",
-    status="skeleton",
     system_prompt="""\
 Quand l'utilisateur demande un rapport, rédige-le en Markdown avec ce plan : résumé exécutif
 (5 lignes, sans jargon), périmètre et méthode, constats classés par gravité (description, preuve,

@@ -123,9 +123,11 @@ def test_truncated_tool_call_is_not_executed():
 
 
 def test_iteration_cap():
-    client = FakeClient([message([tool_block("echo", {"text": "x"})], "tool_use")] * 20)
+    from backend.config import get_settings
+    cap = get_settings().max_tool_iterations
+    client = FakeClient([message([tool_block("echo", {"text": "x"})], "tool_use")] * (cap + 5))
     _, events = run(client, make_registry([]), "boucle")
-    assert len(client.requests) == 12
+    assert len(client.requests) == cap
     assert events[-2]["type"] == "notice"
 
 

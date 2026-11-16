@@ -53,7 +53,6 @@ SKILL = Skill(
     name="crypto_hygiene",
     title="CRYPTO-HYGIENE",
     description="Bonnes pratiques de chiffrement, de gestion de secrets et de hachage de mots de passe.",
-    status="skeleton",
     system_prompt="""\
 Règle de base : ne jamais inventer sa propre cryptographie, utiliser les primitives de haut niveau
 d'une bibliothèque reconnue. Appelle crypto_recommendation pour donner des paramètres précis plutôt

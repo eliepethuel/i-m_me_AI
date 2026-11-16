@@ -41,6 +41,9 @@ class Settings:
     openai_base_url: str
     openai_api_key: str
     openai_max_tokens: int
+    memory_context_limit: int
+    web_timeout: int
+    web_max_bytes: int
 
     @property
     def auth_configured(self) -> bool:
@@ -58,7 +61,9 @@ def get_settings() -> Settings:
         effort=os.getenv("IMME_EFFORT", "high").strip(),
         enable_fallbacks=_bool("IMME_ENABLE_FALLBACKS", True),
         max_tokens=int(os.getenv("IMME_MAX_TOKENS", "16000")),
-        max_tool_iterations=int(os.getenv("IMME_MAX_TOOL_ITERATIONS", "12")),
+        # Plus d'étapes = plus d'autonomie : l'agent peut enchaîner plan → tools → synthèse
+        # sur une tâche composée sans rendre la main à chaque étape.
+        max_tool_iterations=int(os.getenv("IMME_MAX_TOOL_ITERATIONS", "20")),
         admin_username=os.getenv("IMME_ADMIN_USERNAME", "admin").strip(),
         admin_password_hash=os.getenv("IMME_ADMIN_PASSWORD_HASH", "").strip(),
         master_key_hash=os.getenv("IMME_MASTER_KEY_HASH", "").strip(),
@@ -70,4 +75,9 @@ def get_settings() -> Settings:
         openai_base_url=os.getenv("IMME_OPENAI_BASE_URL", "").strip(),
         openai_api_key=os.getenv("IMME_OPENAI_API_KEY", "").strip(),
         openai_max_tokens=int(os.getenv("IMME_OPENAI_MAX_TOKENS", "4096")),
+        # Mémoire persistante : combien de souvenirs récents injectés dans le prompt système.
+        memory_context_limit=int(os.getenv("IMME_MEMORY_CONTEXT", "24")),
+        # Accès web : délai et taille max d'une page lue (anti-DoS sur l'agent lui-même).
+        web_timeout=int(os.getenv("IMME_WEB_TIMEOUT", "15")),
+        web_max_bytes=int(os.getenv("IMME_WEB_MAX_BYTES", "2000000")),
     )

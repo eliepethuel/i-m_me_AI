@@ -52,7 +52,6 @@ SKILL = Skill(
     name="incident_response",
     title="INCIDENT-RESPONSE",
     description="Playbooks de réponse à incident : confinement, éradication, récupération, post-mortem.",
-    status="skeleton",
     system_prompt="""\
 En situation d'incident, commence par deux questions : qu'est-ce qui est observé, et qu'est-ce qui
 est encore en cours ? Puis déroule les phases dans l'ordre (confinement avant tout), une action à

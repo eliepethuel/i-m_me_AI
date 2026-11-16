@@ -189,7 +189,7 @@ function onToolStart(ev) {
 function onToolEnd(ev) {
   const entry = consoleEntries.get(ev.id);
   if (!entry) return;
-  const label = { ok: "✔ ok", blocked: "✖ BLOQUÉ", error: "✖ erreur" }[ev.status] || ev.status;
+  const label = { ok: "✔ ok", blocked: "✖ BLOQUÉ", error: "✖ erreur", pending: "⏸ à valider" }[ev.status] || ev.status;
   const stateEl = entry.querySelector(".state");
   stateEl.textContent = `  ${label} ${ev.duration_ms}ms`;
   stateEl.classList.add(ev.status);
@@ -209,6 +209,16 @@ function onAuthRequired(ev) {
     $("#target-check").focus();
   });
   entry.append(btn);
+}
+
+function onConfirmRequired(ev) {
+  const entry = consoleLog("guard", "⏸ VALIDATION REQUISE", `${ev.tool} — ${ev.summary}`);
+  const btn = el("button", "small", "voir dans ACTIONS");
+  btn.type = "button";
+  btn.addEventListener("click", () => selectTab("actions"));
+  entry.append(btn);
+  document.querySelector('[data-tab="actions"]').classList.add("alert");
+  if ($("#side .tabs .active").dataset.tab === "actions") loadActions();
 }
 
 // ---------------------------------------------------------------- Chat (SSE sur fetch)
@@ -232,6 +242,7 @@ async function sendMessage(text) {
       case "tool_start": closeBubble(); onToolStart(ev); break;
       case "tool_end": onToolEnd(ev); break;
       case "auth_required": onAuthRequired(ev); break;
+      case "confirm_required": onConfirmRequired(ev); break;
       case "guardrail": consoleLog("guard", "⛔ GARDE-FOU", `Demande bloquée (${ev.rule})`); break;
       case "notice": closeBubble(); addMessage("agent", `// ${ev.message}`); break;
       case "error": closeBubble(); addMessage("error", ev.message); break;
@@ -275,6 +286,58 @@ function selectTab(name) {
   if (name === "audit") loadAudit();
   if (name === "sessions") loadSessions();
   if (name === "targets") loadTargets();
+  if (name === "actions") loadActions();
+  if (name === "memory") loadMemory();
+}
+
+async function loadActions() {
+  const box = $("#actions-list");
+  box.textContent = "";
+  const list = await getJSON("/api/actions");
+  if (!list.length) { box.append(el("p", "dim", "// aucune action en attente")); return; }
+  for (const a of list) {
+    const card = el("div", "card");
+    card.append(el("div", "card-title", a.tool), el("p", "", a.summary));
+    const row = el("div", "row");
+    const ok = el("button", "small", "valider");
+    const no = el("button", "small danger", "refuser");
+    ok.type = no.type = "button";
+    ok.addEventListener("click", () => resolveAction(a.id, true));
+    no.addEventListener("click", () => resolveAction(a.id, false));
+    row.append(ok, no);
+    card.append(row);
+    box.append(card);
+  }
+}
+
+async function resolveAction(id, approve) {
+  try {
+    const res = await (await api(`/api/actions/${id}/resolve`, { method: "POST", body: { approve } })).json();
+    if (approve) consoleLog("run", `⚙ action ${id} validée`, String(res.result || "").slice(0, 2000));
+    else consoleLog("guard", `✖ action ${id} refusée`, "");
+  } catch (err) {
+    consoleLog("error", "action", err.message);
+  }
+  loadActions();
+}
+
+async function loadMemory() {
+  const box = $("#memory-list");
+  box.textContent = "";
+  const data = await getJSON("/api/memory");
+  if (!data.memories.length) { box.append(el("p", "dim", "// mémoire vide")); return; }
+  for (const m of data.memories) {
+    const row = el("div", "row");
+    const txt = el("span", "grow", m.content + (m.tags ? `  [${m.tags}]` : ""));
+    const del = el("button", "small danger", "oublier");
+    del.type = "button";
+    del.addEventListener("click", async () => {
+      await api(`/api/memory/${m.id}`, { method: "DELETE" });
+      loadMemory();
+    });
+    row.append(txt, del);
+    box.append(row);
+  }
 }
 
 async function loadSkills() {
@@ -290,6 +353,7 @@ async function loadSkills() {
     skill.tools.forEach((t) => {
       tools.append(el("span", "", `· ${t.name} `));
       if (t.active) tools.append(el("span", "badge active", "cible requise"), " ");
+      if (t.confirm) tools.append(el("span", "badge active", "validation"), " ");
     });
     card.append(tools);
     box.append(card);

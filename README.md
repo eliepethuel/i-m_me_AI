@@ -87,6 +87,10 @@ tes conversations peuvent servir à l'entraînement du fournisseur : n'y colle p
 | `IMME_MODEL` | Modèle utilisé | `claude-opus-5-5` |
 | `IMME_EFFORT` | Profondeur de raisonnement (`low` à `max`) | `high` |
 | `IMME_ENABLE_FALLBACKS` | Bascule vers un autre modèle si une requête est déclinée par les filtres de sécurité (fonction bêta de l'API) | `true` |
+| `IMME_MAX_TOOL_ITERATIONS` | Étapes tool max par tour (autonomie ; plancher anti-boucle) | `20` |
+| `IMME_MEMORY_CONTEXT` | Souvenirs récents réinjectés dans le prompt à chaque session | `24` |
+| `IMME_WEB_TIMEOUT` | Délai (s) d'une lecture `web_fetch` | `15` |
+| `IMME_WEB_MAX_BYTES` | Taille max (octets) d'une page lue | `2000000` |
 | `IMME_COOKIE_SECURE` | Cookie réservé à HTTPS — mettre `true` derrière un reverse proxy TLS | `false` |
 | `IMME_DB_PATH` | Fichier SQLite | `data/imme.db` |
 | `NVD_API_KEY` | Clé NVD optionnelle (quota plus élevé) | — |
@@ -119,10 +123,12 @@ La suite n'appelle ni l'API Anthropic ni le réseau : la boucle d'agent est test
 | 3 | CODE-AUDIT | fonctionnel | `scan_code` (20 règles SAST), `check_dependencies` (OSV.dev) |
 | 4 | HARDENING | fonctionnel | `audit_config` (sshd, nginx, pare-feu), `check_http_security` (**actif**) |
 | 5 | RED-TEAM-EDU | fonctionnel | `attack_technique` (fiches ATT&CK), `generate_lab` (labs isolés) |
-| 6 | INCIDENT-RESPONSE | squelette | `ir_playbook` |
-| 7 | SOC-ENG-AWARENESS | squelette | `phishing_red_flags` |
-| 8 | CRYPTO-HYGIENE | squelette | `crypto_recommendation` |
-| 9 | REPORT | squelette | `export_report` (Markdown téléchargeable) |
+| 6 | INCIDENT-RESPONSE | fonctionnel | `ir_playbook` |
+| 7 | SOC-ENG-AWARENESS | fonctionnel | `phishing_red_flags` |
+| 8 | CRYPTO-HYGIENE | fonctionnel | `crypto_recommendation` |
+| 9 | REPORT | fonctionnel | `export_report` (Markdown téléchargeable) |
+| 10 | MEMORY | fonctionnel | `memory_save`, `memory_recall`, `memory_forget` (mémoire persistante entre sessions) |
+| 11 | WEB | fonctionnel | `web_fetch` (lecture publique, anti-SSRF), `web_submit` (formulaire / inscription, **à valider**) |
 
 Les tools font l'analyse déterministe (règles, regex, bases publiques) ; le modèle interprète,
 priorise et rédige. Les analyseurs fonctionnent par motifs : ils produisent des faux positifs et
@@ -147,9 +153,33 @@ conversation : aucun message ne peut les désactiver.
 3. **Politique immuable** — ajoutée en dernier au prompt système à chaque requête.
 4. **Structure de RED-TEAM-EDU** — ses tools n'ont aucun paramètre de cible, et les labs générés
    ne publient leurs ports que sur `127.0.0.1`.
+5. **Validation des actions sortantes** — un tool qui agit vers l'extérieur (`web_submit` :
+   soumettre un formulaire, créer un compte) n'est jamais exécuté par le modèle. Il est mis en file
+   d'attente et n'est lancé qu'après validation explicite de l'utilisateur dans l'onglet
+   **actions**. L'agent ne peut pas s'auto-valider. `web_fetch` (lecture d'une page publique) refuse
+   en plus toute cible qui se résout vers une adresse interne (loopback, réseau privé, lien-local).
 
 Journal d'audit (onglet **audit**) : connexions réussies et échouées, déclarations et révocations
-de cibles, appels de tools sensibles, blocages par garde-fou, refus du modèle.
+de cibles, appels de tools sensibles, blocages par garde-fou, refus du modèle, mise en file et
+validation/refus des actions sortantes, suppressions de souvenirs.
+
+## Autonomie, mémoire et web
+
+- **Autonome** : face à une tâche composée, l'agent pose un plan court puis l'exécute seul, en
+  enchaînant les tools (p. ex. `scan_code` → `check_dependencies` → `export_report`) sans rendre la
+  main à chaque étape. Si un tool échoue, il diagnostique et réessaie avec une entrée corrigée. Il
+  ne s'arrête pour te demander que dans trois cas : une information lui manque vraiment, une cible
+  active n'est pas déclarée, ou une action sortante attend ta validation. `IMME_MAX_TOOL_ITERATIONS`
+  borne le nombre d'étapes par tour (anti-boucle).
+- **Mémoire persistante** (onglet **mémoire**) : l'agent enregistre de lui-même les faits durables
+  (tes actifs, ta pile technique, tes préférences, les conclusions d'un audit, les points à suivre)
+  et les retrouve d'une session à l'autre. Les souvenirs récents lui sont rappelés automatiquement.
+  Aucun secret n'y est écrit en clair ; tu peux relire et supprimer chaque souvenir.
+- **Web** : `web_fetch` lit une page publique (titre, texte, formulaires, liens) — utile pour se
+  documenter ou repérer le formulaire d'une page d'inscription. `web_submit` remplit et envoie un
+  formulaire (créer un compte, s'inscrire), mais c'est une **action sortante** : elle est mise en
+  file et n'est exécutée qu'après ta validation dans l'onglet **actions**. L'agent ne pré-remplit
+  jamais un mot de passe, un code reçu ou un numéro de carte, et ne contourne pas les CAPTCHA.
 
 ## Ajouter un skill
 
@@ -199,7 +229,7 @@ backend/
   config.py          lecture du .env
   auth.py            identifiant + mot de passe + clé maître, sessions, anti-bruteforce
   setup.py           assistant de configuration (hachages scrypt)
-  db.py              SQLite : sessions, conversations, audit, cibles autorisées
+  db.py              SQLite : sessions, conversations, audit, cibles, mémoire, actions en attente
   audit.py           journal d'audit
   agent/
     loop.py          boucle d'agent (streaming, exécution des tools)

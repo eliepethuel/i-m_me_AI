@@ -53,6 +53,8 @@
       <aside id="side" class="side" aria-label="Panneau latéral">
         <div class="tabs" role="tablist">
           <button role="tab" data-tab="console" class="active">console</button>
+          <button role="tab" data-tab="actions">actions</button>
+          <button role="tab" data-tab="memory">mémoire</button>
           <button role="tab" data-tab="skills">skills</button>
           <button role="tab" data-tab="targets">cibles</button>
           <button role="tab" data-tab="audit">audit</button>
@@ -61,6 +63,16 @@
 
         <div class="tab-body" data-panel="console">
           <div id="console" class="console"><p class="dim">// en attente d'activité…</p></div>
+        </div>
+
+        <div class="tab-body" data-panel="actions" hidden>
+          <p class="dim">Les actions sortantes de l'agent (inscription, envoi, soumission de formulaire) attendent ici ta validation. Rien n'est envoyé sans ton accord ; chaque décision est inscrite au journal d'audit.</p>
+          <div id="actions-list"></div>
+        </div>
+
+        <div class="tab-body" data-panel="memory" hidden>
+          <p class="dim">Ce que l'agent retient d'une session à l'autre. Les souvenirs récents lui sont rappelés automatiquement. Supprime ce qui est faux ou obsolète.</p>
+          <div id="memory-list"></div>
         </div>
 
         <div class="tab-body" data-panel="skills" hidden><div id="skills-list"></div></div>

@@ -36,6 +36,10 @@ class Tool:
     # refuse l'appel tant que l'utilisateur n'a pas déclaré la cible via l'interface.
     requires_authorized_target: bool = False
     target_param: str | None = None
+    # requires_confirmation : action SORTANTE/irréversible (inscription, envoi, soumission de
+    # formulaire). Le tool n'est jamais exécuté directement par le modèle : il est mis en file
+    # d'attente et n'est lancé qu'après validation explicite de l'utilisateur (panneau ACTIONS).
+    requires_confirmation: bool = False
 
     def api_definition(self) -> dict[str, Any]:
         return {
@@ -120,7 +124,8 @@ class Registry:
     def describe(self) -> list[dict[str, Any]]:
         return [
             {"name": s.name, "title": s.title, "description": s.description, "status": s.status,
-             "tools": [{"name": t.name, "active": t.requires_authorized_target} for t in s.tools]}
+             "tools": [{"name": t.name, "active": t.requires_authorized_target,
+                        "confirm": t.requires_confirmation} for t in s.tools]}
             for s in self.skills.values()
         ]
 

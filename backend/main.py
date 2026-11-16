@@ -16,9 +16,9 @@ from pydantic import BaseModel, Field
 
 from . import audit, auth, db
 from .agent import guardrails
-from .agent.loop import run_turn
+from .agent.loop import run_tool_handler, run_turn
 from .config import ROOT, get_settings
-from .skills.base import get_registry
+from .skills.base import ToolContext, get_registry
 
 FRONTEND = ROOT / "frontend"
 REPORTS = ROOT / "data" / "reports"
@@ -136,6 +136,63 @@ def delete_target(target: str, user: str = Depends(auth.require_user)):
     db.remove_target(target)
     audit.log("target.revoked", user, {"target": target})
     return {"ok": True}
+
+
+# --- Mémoire persistante ---------------------------------------------------------
+
+@app.get("/api/memory")
+def memory(user: str = Depends(auth.require_user)):
+    return {"count": db.count_memories(), "memories": list(reversed(db.recent_memories(200)))}
+
+
+@app.delete("/api/memory/{mem_id}")
+def delete_memory(mem_id: int, user: str = Depends(auth.require_user)):
+    db.delete_memory(mem_id)
+    audit.log("memory.deleted", user, {"id": mem_id})
+    return {"ok": True}
+
+
+# --- Actions sortantes en attente de validation ----------------------------------
+
+class ResolveBody(BaseModel):
+    approve: bool
+
+
+@app.get("/api/actions")
+def actions(user: str = Depends(auth.require_user)):
+    return db.list_pending_actions()
+
+
+@app.post("/api/actions/{action_id}/resolve")
+async def resolve_action(action_id: str, body: ResolveBody, user: str = Depends(auth.require_user)):
+    action = db.get_pending_action(action_id)
+    if action is None:
+        raise HTTPException(404, "Action introuvable.")
+    if action["status"] != "pending":
+        raise HTTPException(409, "Action déjà traitée.")
+
+    if not body.approve:
+        db.resolve_pending_action(action_id, "rejected")
+        audit.log("action.rejected", user, {"id": action_id, "tool": action["tool"]},
+                  action["conversation_id"])
+        return {"status": "rejected"}
+
+    found = get_registry().find_tool(action["tool"])
+    if found is None:
+        db.resolve_pending_action(action_id, "rejected", {"error": "Tool absent."})
+        raise HTTPException(410, "Le tool de cette action n'existe plus.")
+    skill, tool = found
+    ctx = ToolContext(actor=user, conversation_id=action["conversation_id"] or "")
+    # Exécution par le MÊME chemin que la boucle d'agent (donc même audit).
+    audit.log("action.approved", user, {"id": action_id, "tool": tool.name, "summary": action["summary"]},
+              action["conversation_id"])
+    status, content = await run_tool_handler(tool, skill.name, action["payload"], ctx)
+    db.resolve_pending_action(action_id, "approved", content)
+    # Trace dans la conversation pour que l'agent ait le résultat en contexte au tour suivant.
+    if action["conversation_id"] and db.conversation_exists(action["conversation_id"]):
+        note = f"⚙ ACTION VALIDÉE PAR L'UTILISATEUR — « {action['summary']} »\nRésultat ({status}) :\n{content[:4000]}"
+        db.add_message(action["conversation_id"], "user", [{"type": "text", "text": note}])
+    return {"status": "approved", "result_status": status, "result": content[:4000]}
 
 
 # --- Conversations -----------------------------------------------------------------

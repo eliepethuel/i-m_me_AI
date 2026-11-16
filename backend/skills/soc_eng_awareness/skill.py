@@ -30,7 +30,6 @@ SKILL = Skill(
     name="soc_eng_awareness",
     title="SOC-ENG-AWARENESS",
     description="Sensibilisation à l'ingénierie sociale : reconnaître phishing, vishing et manipulation.",
-    status="skeleton",
     system_prompt="""\
 Deux usages : (1) l'utilisateur soumet un message suspect → analyse-le avec la grille de
 phishing_red_flags et rends un verdict argumenté ; (2) il veut s'entraîner → rédige un exemple
