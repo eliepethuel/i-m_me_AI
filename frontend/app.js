@@ -50,6 +50,8 @@ function inline(text) {
   return text.replace(/\u0000(\d+)\u0000/g, (_, i) => `<code>${codes[i]}</code>`);
 }
 
+const listKind = (line) => (/^\s*[-*]\s+/.test(line) ? "ul" : /^\s*\d+[.)]\s+/.test(line) ? "ol" : null);
+
 function renderMarkdown(source) {
   const lines = escapeHtml(source).split("\n");
   const out = [];
@@ -80,7 +82,7 @@ function renderMarkdown(source) {
     }
     const heading = line.match(/^(#{1,3})\s+(.*)$/);
     const bullet = line.match(/^\s*[-*]\s+(.*)$/);
-    const numbered = line.match(/^\s*\d+[.)]\s+(.*)$/);
+    const numbered = line.match(/^\s*(\d+)[.)]\s+(.*)$/);
     const quote = line.match(/^&gt;\s?(.*)$/);
     if (heading) {
       flushPara(); closeList();
@@ -88,13 +90,26 @@ function renderMarkdown(source) {
     } else if (bullet || numbered) {
       flushPara();
       const kind = bullet ? "ul" : "ol";
-      if (list !== kind) { closeList(); out.push(`<${kind}>`); list = kind; }
-      out.push(`<li>${inline((bullet || numbered)[1])}</li>`);
+      if (list !== kind) {
+        closeList();
+        // Une liste numérotée qui reprend après un texte garde son vrai numéro (pas « 1. 1. 1. »).
+        const start = numbered && Number(numbered[1]) !== 1 ? ` start="${Number(numbered[1])}"` : "";
+        out.push(`<${kind}${start}>`);
+        list = kind;
+      }
+      out.push(`<li>${inline(bullet ? bullet[1] : numbered[2])}</li>`);
     } else if (quote) {
       flushPara(); closeList();
       out.push(`<blockquote>${inline(quote[1])}</blockquote>`);
     } else if (!line.trim()) {
-      flushPara(); closeList();
+      flushPara();
+      // Ligne vide entre deux items de la même liste : la liste continue (Markdown « lâche »).
+      let next = i + 1;
+      while (next < lines.length && !lines[next].trim()) next++;
+      if (listKind(lines[next] || "") !== list) closeList();
+    } else if (list && /^\s{2,}\S/.test(line)) {
+      // Ligne indentée sous un item : suite de cet item, pas un nouveau paragraphe.
+      out[out.length - 1] = out[out.length - 1].replace(/<\/li>$/, `<br>${inline(line.trim())}</li>`);
     } else {
       closeList();
       para.push(line);
