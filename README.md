@@ -48,6 +48,11 @@ ANTHROPIC_API_KEY=sk-ant-...
 
 `.env` est ignoré par git : aucun secret n'est commité.
 
+**Alternative sans clé dans un fichier** : installe le CLI Anthropic (`ant`, depuis
+github.com/anthropics/anthropic-cli/releases) et lance `ant auth login`. Le navigateur s'ouvre,
+tu te connectes, et un profil est enregistré sur la machine. Laisse alors `ANTHROPIC_API_KEY`
+vide : l'agent utilise ce profil automatiquement. `ant auth status` montre l'identifiant actif.
+
 | Variable | Rôle | Défaut |
 |---|---|---|
 | `ANTHROPIC_API_KEY` | Clé API Anthropic | — |

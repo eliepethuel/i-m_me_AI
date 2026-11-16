@@ -11,6 +11,12 @@ from dotenv import load_dotenv
 ROOT = Path(__file__).resolve().parent.parent
 load_dotenv(ROOT / ".env")
 
+# Une variable vide (« ANTHROPIC_API_KEY= » dans .env) masquerait le profil créé par
+# « ant auth login » : le SDK la prendrait pour une clé vide. On la retire.
+for _name in ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN"):
+    if os.environ.get(_name, None) is not None and not os.environ[_name].strip():
+        del os.environ[_name]
+
 
 def _bool(name: str, default: bool) -> bool:
     return os.getenv(name, str(default)).strip().lower() in ("1", "true", "yes", "on")

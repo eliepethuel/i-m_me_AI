@@ -22,8 +22,8 @@ from .prompts import build_system_prompt
 
 MAX_RESULT_CHARS = 60_000
 FALLBACK_BETA = "server-side-fallback-2026-07-01"
-NO_KEY_MESSAGE = ("Aucune clé API Anthropic configurée : renseigne ANTHROPIC_API_KEY dans .env "
-                  "puis relance le serveur.")
+NO_KEY_MESSAGE = ("Aucun identifiant Anthropic trouvé : lance « ant auth login », ou renseigne "
+                  "ANTHROPIC_API_KEY dans .env, puis relance le serveur.")
 
 
 def _serialize_block(block: Any) -> dict[str, Any]:
