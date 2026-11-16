@@ -89,7 +89,7 @@ def logout(request: Request, response: Response, user: str = Depends(auth.requir
 @app.get("/api/me")
 def me(user: str = Depends(auth.require_user)):
     s = get_settings()
-    return {"username": user, "model": s.model}
+    return {"username": user, "model": s.model, "provider": s.provider}
 
 
 # --- Skills, audit, cibles -------------------------------------------------------

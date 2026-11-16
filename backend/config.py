@@ -37,6 +37,10 @@ class Settings:
     session_ttl_hours: int
     cookie_secure: bool
     nvd_api_key: str
+    provider: str
+    openai_base_url: str
+    openai_api_key: str
+    openai_max_tokens: int
 
     @property
     def auth_configured(self) -> bool:
@@ -62,4 +66,8 @@ def get_settings() -> Settings:
         session_ttl_hours=int(os.getenv("IMME_SESSION_TTL_HOURS", "12")),
         cookie_secure=_bool("IMME_COOKIE_SECURE", False),
         nvd_api_key=os.getenv("NVD_API_KEY", "").strip(),
+        provider=os.getenv("IMME_PROVIDER", "anthropic").strip().lower(),
+        openai_base_url=os.getenv("IMME_OPENAI_BASE_URL", "").strip(),
+        openai_api_key=os.getenv("IMME_OPENAI_API_KEY", "").strip(),
+        openai_max_tokens=int(os.getenv("IMME_OPENAI_MAX_TOKENS", "4096")),
     )

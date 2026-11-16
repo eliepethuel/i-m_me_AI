@@ -53,6 +53,34 @@ github.com/anthropics/anthropic-cli/releases) et lance `ant auth login`. Le navi
 tu te connectes, et un profil est enregistré sur la machine. Laisse alors `ANTHROPIC_API_KEY`
 vide : l'agent utilise ce profil automatiquement. `ant auth status` montre l'identifiant actif.
 
+### Utiliser un autre fournisseur (offre gratuite ou modèle local)
+
+L'API Anthropic est payante à l'usage. L'agent accepte aussi tout service exposant
+`/chat/completions` au format OpenAI. Dans `.env` :
+
+```
+IMME_PROVIDER=openai_compat
+IMME_OPENAI_BASE_URL=https://generativelanguage.googleapis.com/v1beta/openai
+IMME_OPENAI_API_KEY=<clé du fournisseur>
+IMME_MODEL=<nom d'un modèle du fournisseur, avec appel de fonctions>
+```
+
+| Fournisseur | Adresse | Remarque |
+|---|---|---|
+| Google Gemini | `https://generativelanguage.googleapis.com/v1beta/openai` | Offre gratuite avec clé créée dans Google AI Studio |
+| OpenRouter | `https://openrouter.ai/api/v1` | Propose des modèles gratuits (suffixe `:free`) |
+| Groq | `https://api.groq.com/openai/v1` | Quota gratuit en tokens par minute souvent trop bas pour l'agent |
+| Ollama (local) | `http://localhost:11434/v1` | Aucun compte ni clé ; lent sans carte graphique |
+
+Les offres gratuites et les noms de modèles changent souvent : vérifie-les dans la console du
+fournisseur. Chaque requête envoie environ 4 000 tokens (prompt système + définitions des tools)
+avant même ton message, ce qui compte dans les quotas par minute.
+
+À savoir : les garde-fous codés (filtre d'entrée, cible déclarée pour les tools actifs, audit) sont
+identiques quel que soit le fournisseur. En revanche la politique du prompt est mieux respectée
+par un modèle robuste, et la qualité d'analyse dépend du modèle choisi. Sur une offre gratuite,
+tes conversations peuvent servir à l'entraînement du fournisseur : n'y colle pas de secrets.
+
 | Variable | Rôle | Défaut |
 |---|---|---|
 | `ANTHROPIC_API_KEY` | Clé API Anthropic | — |
